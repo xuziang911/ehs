@@ -1,0 +1,2213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>隐患排查治理台账工具</title>
+    <!-- 引入外部资源 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    
+    <!-- Tailwind 配置 -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#0F52BA', // 深蓝主色调
+                        secondary: '#1E88E5', // 中蓝辅助色
+                        accent: '#64B5F6', // 亮蓝强调色
+                        dark: '#0D2B5A', // 深蓝色背景
+                        light: '#E3F2FD', // 浅蓝色背景
+                        success: '#43A047', // 成功色
+                        warning: '#FB8C00', // 警告色
+                        danger: '#E53935', // 危险色
+                        neutral: '#607D8B', // 中性色
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                    boxShadow: {
+                        'card': '0 4px 12px rgba(0, 0, 0, 0.1)',
+                        'card-hover': '0 8px 24px rgba(0, 0, 0, 0.15)',
+                    }
+                },
+            }
+        }
+    </script>
+    
+    <!-- 自定义工具类 -->
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .transition-height {
+                transition: max-height 0.3s ease-in-out;
+            }
+            .scrollbar-hide::-webkit-scrollbar {
+                display: none;
+            }
+            .card-shadow {
+                box-shadow: 0 4px 20px rgba(15, 82, 186, 0.1);
+            }
+            .gradient-bg {
+                background: linear-gradient(135deg, #0F52BA 0%, #1E88E5 100%);
+            }
+        }
+    </style>
+    
+    <style>
+        /* 全局样式 */
+        body {
+            background-color: #F5F7FA;
+            overflow-x: hidden;
+        }
+        
+        /* 动画效果 */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .page-content {
+            animation: fadeIn 0.3s ease-out forwards;
+        }
+        
+        /* 表单元素样式 */
+        input[type="date"] {
+            position: relative;
+        }
+        
+        input[type="date"]::-webkit-calendar-picker-indicator {
+            background: transparent;
+            padding: 0;
+            position: absolute;
+            right: 0;
+            top: 0;
+            bottom: 0;
+            width: 100%;
+            cursor: pointer;
+        }
+        
+        /* 照片预览样式 */
+        .photo-preview {
+            transition: all 0.3s ease;
+        }
+        
+        .photo-preview:hover {
+            transform: scale(1.02);
+        }
+        
+        /* 表格样式 */
+        .data-table th {
+            position: relative;
+        }
+        
+        .data-table th::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background-color: #1E88E5;
+        }
+        
+        /* 加载动画 */
+        .loader {
+            border-top-color: #1E88E5;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="font-sans text-gray-800">
+    <!-- 顶部导航栏 -->
+    <header class="bg-primary text-white shadow-md fixed top-0 left-0 right-0 z-50 transition-all duration-300">
+        <div class="container mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center space-x-2">
+                <i class="fa fa-shield text-2xl text-accent"></i>
+                <h1 class="text-xl md:text-2xl font-bold">隐患排查治理台账工具</h1>
+            </div>
+            
+            <!-- 桌面导航 -->
+            <nav class="hidden md:flex items-center space-x-1">
+                <button id="nav-enter" class="nav-btn px-4 py-2 rounded-md hover:bg-secondary transition-colors duration-200 active">
+                    <i class="fa fa-plus-circle mr-1"></i>录入隐患
+                </button>
+                <button id="nav-close" class="nav-btn px-4 py-2 rounded-md hover:bg-secondary transition-colors duration-200">
+                    <i class="fa fa-check-circle mr-1"></i>隐患闭环
+                </button>
+                <button id="nav-dashboard" class="nav-btn px-4 py-2 rounded-md hover:bg-secondary transition-colors duration-200">
+                    <i class="fa fa-bar-chart mr-1"></i>数据看板
+                </button>
+                <button id="nav-settings" class="nav-btn px-4 py-2 rounded-md hover:bg-secondary transition-colors duration-200">
+                    <i class="fa fa-cog mr-1"></i>后台设置
+                </button>
+            </nav>
+            
+            <!-- 移动端菜单按钮 -->
+            <button id="mobile-menu-btn" class="md:hidden text-white focus:outline-none">
+                <i class="fa fa-bars text-xl"></i>
+            </button>
+        </div>
+        
+        <!-- 移动端导航菜单 -->
+        <div id="mobile-menu" class="md:hidden hidden bg-dark">
+            <div class="container mx-auto px-4 py-2 flex flex-col space-y-1">
+                <button id="mobile-nav-enter" class="mobile-nav-btn px-4 py-3 text-left hover:bg-secondary rounded-md transition-colors duration-200 active">
+                    <i class="fa fa-plus-circle mr-2"></i>录入隐患
+                </button>
+                <button id="mobile-nav-close" class="mobile-nav-btn px-4 py-3 text-left hover:bg-secondary rounded-md transition-colors duration-200">
+                    <i class="fa fa-check-circle mr-2"></i>隐患闭环
+                </button>
+                <button id="mobile-nav-dashboard" class="mobile-nav-btn px-4 py-3 text-left hover:bg-secondary rounded-md transition-colors duration-200">
+                    <i class="fa fa-bar-chart mr-2"></i>数据看板
+                </button>
+                <button id="mobile-nav-settings" class="mobile-nav-btn px-4 py-3 text-left hover:bg-secondary rounded-md transition-colors duration-200">
+                    <i class="fa fa-cog mr-2"></i>后台设置
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主内容区 -->
+    <main class="container mx-auto px-4 pt-24 pb-16">
+        <!-- 技术支持信息 -->
+        <div class="absolute top-14 right-4 text-sm text-gray-500">
+            技术支持: EHSWEEKLY
+        </div>
+        
+        <!-- 录入隐患页面 -->
+        <section id="page-enter" class="page-content">
+            <div class="bg-white rounded-xl shadow-card p-6 mb-6">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold text-primary flex items-center">
+                        <i class="fa fa-plus-circle mr-2 text-secondary"></i>录入隐患信息
+                    </h2>
+                    <div class="flex space-x-2">
+                        <button id="print-enter" class="px-4 py-2 bg-secondary text-white rounded-md hover:bg-primary transition-colors duration-200 flex items-center">
+                            <i class="fa fa-print mr-1"></i> 打印
+                        </button>
+                    </div>
+                </div>
+                
+                <form id="hazard-form" class="space-y-6">
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        <div class="space-y-2">
+                            <label for="hazard-id" class="block text-sm font-medium text-gray-700">隐患编号 <span class="text-danger">*</span></label>
+                            <input type="text" id="hazard-id" name="hazardId" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200" readonly>
+                            <p class="text-xs text-gray-500">格式: YH+年度+四位数字编号</p>
+                        </div>
+                        
+                        <div class="space-y-2">
+                            <label for="check-date" class="block text-sm font-medium text-gray-700">检查日期 <span class="text-danger">*</span></label>
+                            <input type="date" id="check-date" name="checkDate" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200" required>
+                        </div>
+                        
+                        <div class="space-y-2">
+                            <label for="check-person" class="block text-sm font-medium text-gray-700">检查人员 <span class="text-danger">*</span></label>
+                            <input type="text" id="check-person" name="checkPerson" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200" required>
+                        </div>
+                        
+                        <div class="space-y-2">
+                            <label for="hazard-type" class="block text-sm font-medium text-gray-700">隐患类型 <span class="text-danger">*</span></label>
+                            <select id="hazard-type" name="hazardType" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200" required>
+                                <option value="">请选择隐患类型</option>
+                                <!-- 由JavaScript动态填充 -->
+                            </select>
+                        </div>
+                        
+                        <div class="space-y-2">
+                            <label for="hazard-level" class="block text-sm font-medium text-gray-700">隐患等级 <span class="text-danger">*</span></label>
+                            <select id="hazard-level" name="hazardLevel" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200" required>
+                                <option value="">请选择隐患等级</option>
+                                <option value="一般">一般</option>
+                                <option value="较大">较大</option>
+                                <option value="重大">重大</option>
+                                <option value="特别重大">特别重大</option>
+                            </select>
+                        </div>
+                        
+                        <div class="space-y-2">
+                            <label for="hazard-photo" class="block text-sm font-medium text-gray-700">隐患照片</label>
+                            <input type="file" id="hazard-photo" name="hazardPhoto" accept="image/*" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200">
+                            <div id="hazard-photo-preview" class="mt-2 hidden">
+                                <img src="" alt="隐患照片预览" class="max-w-full h-40 object-contain rounded-md border border-gray-200 photo-preview">
+                            </div>
+                        </div>
+
+                        <!-- 新增隐患描述字段 -->
+                        <div class="space-y-2 lg:col-span-3">
+                            <label for="hazard-description" class="block text-sm font-medium text-gray-700">隐患描述 <span class="text-danger">*</span></label>
+                            <textarea id="hazard-description" name="hazardDescription" rows="3" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200" required placeholder="请详细描述隐患的具体情况、位置等信息"></textarea>
+                        </div>
+                        
+                        <div class="space-y-2 lg:col-span-3">
+                            <label for="potential-consequence" class="block text-sm font-medium text-gray-700">可能导致的后果 <span class="text-danger">*</span></label>
+                            <textarea id="potential-consequence" name="potentialConsequence" rows="3" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200" required></textarea>
+                        </div>
+                        
+                        <div class="space-y-2 lg:col-span-3">
+                            <label for="rectification-measure" class="block text-sm font-medium text-gray-700">整改措施 <span class="text-danger">*</span></label>
+                            <textarea id="rectification-measure" name="rectificationMeasure" rows="3" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200" required></textarea>
+                        </div>
+                        
+                        <div class="space-y-2">
+                            <label for="rectification-deadline" class="block text-sm font-medium text-gray-700">整改期限 <span class="text-danger">*</span></label>
+                            <input type="date" id="rectification-deadline" name="rectificationDeadline" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200" required>
+                        </div>
+                        
+                        <div class="space-y-2">
+                            <label for="rectification-person" class="block text-sm font-medium text-gray-700">整改责任人 <span class="text-danger">*</span></label>
+                            <input type="text" id="rectification-person" name="rectificationPerson" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200" required>
+                        </div>
+                        
+                        <div class="space-y-2">
+                            <label for="estimated-cost" class="block text-sm font-medium text-gray-700">预计资金投入 (元)</label>
+                            <input type="number" id="estimated-cost" name="estimatedCost" min="0" step="0.01" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200">
+                        </div>
+                        
+                        <div class="space-y-2">
+                            <label for="review-person" class="block text-sm font-medium text-gray-700">复查责任人 <span class="text-danger">*</span></label>
+                            <input type="text" id="review-person" name="reviewPerson" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200" required>
+                        </div>
+                    </div>
+                    
+                    <div class="flex justify-end space-x-4 pt-4 border-t border-gray-200">
+                        <button type="reset" class="px-6 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-100 transition-colors duration-200">
+                            重置
+                        </button>
+                        <button type="submit" class="px-6 py-2 bg-primary text-white rounded-md hover:bg-secondary transition-colors duration-200 flex items-center">
+                            <i class="fa fa-save mr-2"></i> 保存隐患信息
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+        
+        <!-- 隐患闭环页面 -->
+        <section id="page-close" class="page-content hidden">
+            <div class="bg-white rounded-xl shadow-card p-6 mb-6">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+                    <h2 class="text-2xl font-bold text-primary flex items-center">
+                        <i class="fa fa-check-circle mr-2 text-secondary"></i>隐患闭环管理
+                    </h2>
+                    <div class="flex flex-wrap gap-2 w-full md:w-auto">
+                        <div class="relative flex-grow md:flex-grow-0 md:w-64">
+                            <input type="text" id="close-search" placeholder="搜索隐患编号..." class="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200">
+                            <i class="fa fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+                        </div>
+                        <button id="print-close" class="px-4 py-2 bg-secondary text-white rounded-md hover:bg-primary transition-colors duration-200 flex items-center">
+                            <i class="fa fa-print mr-1"></i> 打印
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- 隐患列表 -->
+                <div class="overflow-x-auto mb-6">
+                    <table class="min-w-full data-table">
+                        <thead>
+                            <tr class="bg-gray-50">
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">隐患编号</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">检查日期</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">隐患类型</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">隐患等级</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">整改责任人</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">整改期限</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">状态</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="close-hazard-list" class="bg-white divide-y divide-gray-200">
+                            <!-- 由JavaScript动态填充 -->
+                            <tr>
+                                <td colspan="8" class="px-6 py-8 text-center text-gray-500">
+                                    <div class="flex flex-col items-center">
+                                        <i class="fa fa-folder-open-o text-4xl mb-2 text-gray-300"></i>
+                                        <p>暂无隐患数据，请先录入隐患信息</p>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                
+                <!-- 分页控件 -->
+                <div class="flex justify-between items-center">
+                    <div class="text-sm text-gray-500">
+                        显示 <span id="close-showing-range">0-0</span> 条，共 <span id="close-total-count">0</span> 条
+                    </div>
+                    <div class="flex space-x-1">
+                        <button id="close-prev-page" class="px-3 py-1 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                            <i class="fa fa-chevron-left text-xs"></i> 上一页
+                        </button>
+                        <button id="close-next-page" class="px-3 py-1 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                            下一页 <i class="fa fa-chevron-right text-xs"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 隐患闭环表单 (默认隐藏) -->
+            <div id="close-form-modal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden items-center justify-center p-4">
+                <div class="bg-white rounded-xl shadow-xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+                    <div class="p-6 border-b border-gray-200">
+                        <div class="flex justify-between items-center">
+                            <h3 class="text-xl font-bold text-primary">隐患闭环 - <span id="close-form-hazard-id"></span></h3>
+                            <button id="close-form-close" class="text-gray-500 hover:text-gray-700">
+                                <i class="fa fa-times text-xl"></i>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <form id="close-form" class="p-6 space-y-6">
+                        <input type="hidden" id="close-form-id">
+                        
+                        <!-- 隐患基本信息 (只读) -->
+                        <div class="bg-gray-50 p-4 rounded-lg mb-6">
+                            <h4 class="font-medium text-gray-700 mb-3">隐患基本信息</h4>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <p class="text-sm text-gray-500">检查日期</p>
+                                    <p id="close-form-check-date" class="font-medium"></p>
+                                </div>
+                                <div>
+                                    <p class="text-sm text-gray-500">检查人员</p>
+                                    <p id="close-form-check-person" class="font-medium"></p>
+                                </div>
+                                <div>
+                                    <p class="text-sm text-gray-500">隐患类型</p>
+                                    <p id="close-form-hazard-type" class="font-medium"></p>
+                                </div>
+                                <div>
+                                    <p class="text-sm text-gray-500">隐患等级</p>
+                                    <p id="close-form-hazard-level" class="font-medium"></p>
+                                </div>
+                                <div>
+                                    <p class="text-sm text-gray-500">整改责任人</p>
+                                    <p id="close-form-rectification-person" class="font-medium"></p>
+                                </div>
+                                <div>
+                                    <p class="text-sm text-gray-500">整改期限</p>
+                                    <p id="close-form-rectification-deadline" class="font-medium"></p>
+                                </div>
+                            </div>
+                            
+                            <!-- 显示隐患描述 -->
+                            <div class="mt-4">
+                                <p class="text-sm text-gray-500">隐患描述</p>
+                                <p id="close-form-hazard-description" class="font-medium"></p>
+                            </div>
+                            
+                            <div class="mt-4">
+                                <p class="text-sm text-gray-500">可能导致的后果</p>
+                                <p id="close-form-potential-consequence" class="font-medium"></p>
+                            </div>
+                            
+                            <div class="mt-4">
+                                <p class="text-sm text-gray-500">整改措施</p>
+                                <p id="close-form-rectification-measure" class="font-medium"></p>
+                            </div>
+                            
+                            <div class="mt-4">
+                                <p class="text-sm text-gray-500">隐患照片</p>
+                                <div id="close-form-hazard-photo" class="mt-1">
+                                    <!-- 照片预览 -->
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- 闭环信息录入 -->
+                        <div class="space-y-6">
+                            <div class="space-y-2">
+                                <label for="close-is-qualified" class="block text-sm font-medium text-gray-700">复查是否合格 <span class="text-danger">*</span></label>
+                                <div class="flex items-center space-x-4">
+                                    <label class="inline-flex items-center">
+                                        <input type="radio" name="isQualified" value="是" class="form-radio text-secondary focus:ring-secondary" required>
+                                        <span class="ml-2">是</span>
+                                    </label>
+                                    <label class="inline-flex items-center">
+                                        <input type="radio" name="isQualified" value="否" class="form-radio text-secondary focus:ring-secondary">
+                                        <span class="ml-2">否</span>
+                                    </label>
+                                </div>
+                            </div>
+                            
+                            <div class="space-y-2">
+                                <label for="close-unqualified-reason" class="block text-sm font-medium text-gray-700">不合格原因</label>
+                                <textarea id="close-unqualified-reason" name="unqualifiedReason" rows="3" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200"></textarea>
+                                <p class="text-xs text-gray-500">如果复查合格，此项将自动填充为"/"</p>
+                            </div>
+                            
+                            <div class="space-y-2">
+                                <label for="close-rectified-photo" class="block text-sm font-medium text-gray-700">整改后照片</label>
+                                <input type="file" id="close-rectified-photo" name="rectifiedPhoto" accept="image/*" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200">
+                                <div id="close-rectified-photo-preview" class="mt-2 hidden">
+                                    <img src="" alt="整改后照片预览" class="max-w-full h-40 object-contain rounded-md border border-gray-200 photo-preview">
+                                </div>
+                                <div id="close-existing-photo" class="mt-2 hidden">
+                                    <img src="" alt="已上传的整改后照片" class="max-w-full h-40 object-contain rounded-md border border-gray-200 photo-preview">
+                                    <button type="button" id="remove-existing-photo" class="mt-1 text-sm text-danger hover:text-red-700">
+                                        <i class="fa fa-trash-o mr-1"></i> 移除照片
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <div class="space-y-2">
+                                <label for="close-review-date" class="block text-sm font-medium text-gray-700">复查日期 <span class="text-danger">*</span></label>
+                                <input type="date" id="close-review-date" name="reviewDate" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200" required>
+                            </div>
+                        </div>
+                        
+                        <div class="flex justify-end space-x-4 pt-4 border-t border-gray-200">
+                            <button type="button" id="close-form-cancel" class="px-6 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-100 transition-colors duration-200">
+                                取消
+                            </button>
+                            <button type="submit" class="px-6 py-2 bg-primary text-white rounded-md hover:bg-secondary transition-colors duration-200 flex items-center">
+                                <i class="fa fa-check mr-2"></i> 确认闭环
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </section>
+        
+        <!-- 数据看板页面 -->
+        <section id="page-dashboard" class="page-content hidden">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+                <!-- 统计卡片 -->
+                <div class="bg-white rounded-xl shadow-card p-6 transform transition-all duration-300 hover:shadow-card-hover hover:-translate-y-1">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-gray-500 text-sm">总隐患数</p>
+                            <h3 id="total-hazards" class="text-3xl font-bold text-primary mt-1">0</h3>
+                        </div>
+                        <div class="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center text-primary">
+                            <i class="fa fa-exclamation-triangle text-xl"></i>
+                        </div>
+                    </div>
+                    <div class="mt-4 pt-4 border-t border-gray-100">
+                        <p class="text-sm text-gray-500 flex items-center">
+                            <i class="fa fa-arrow-up text-danger mr-1"></i>
+                            <span>较上周 <span id="total-hazards-change" class="font-medium">0</span>%</span>
+                        </p>
+                    </div>
+                </div>
+                
+                <div class="bg-white rounded-xl shadow-card p-6 transform transition-all duration-300 hover:shadow-card-hover hover:-translate-y-1">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-gray-500 text-sm">已闭环</p>
+                            <h3 id="closed-hazards" class="text-3xl font-bold text-success mt-1">0</h3>
+                        </div>
+                        <div class="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center text-success">
+                            <i class="fa fa-check-circle text-xl"></i>
+                        </div>
+                    </div>
+                    <div class="mt-4 pt-4 border-t border-gray-100">
+                        <p class="text-sm text-gray-500 flex items-center">
+                            <span>完成率 <span id="closure-rate" class="font-medium">0</span>%</span>
+                        </p>
+                    </div>
+                </div>
+                
+                <div class="bg-white rounded-xl shadow-card p-6 transform transition-all duration-300 hover:shadow-card-hover hover:-translate-y-1">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-gray-500 text-sm">超期未闭环</p>
+                            <h3 id="overdue-hazards" class="text-3xl font-bold text-danger mt-1">0</h3>
+                        </div>
+                        <div class="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center text-danger">
+                            <i class="fa fa-clock-o text-xl"></i>
+                        </div>
+                    </div>
+                    <div class="mt-4 pt-4 border-t border-gray-100">
+                        <p class="text-sm text-gray-500 flex items-center">
+                            <i class="fa fa-arrow-up text-danger mr-1"></i>
+                            <span>较上周 <span id="overdue-hazards-change" class="font-medium">0</span>%</span>
+                        </p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                <!-- 隐患类型分布 -->
+                <div class="bg-white rounded-xl shadow-card p-6">
+                    <div class="flex justify-between items-center mb-6">
+                        <h3 class="text-lg font-bold text-gray-800">隐患类型分布</h3>
+                        <div class="text-sm text-gray-500">
+                            <i class="fa fa-info-circle mr-1"></i> 按隐患类型统计
+                        </div>
+                    </div>
+                    <div class="h-64">
+                        <canvas id="hazard-type-chart"></canvas>
+                    </div>
+                </div>
+                
+                <!-- 隐患等级分布 -->
+                <div class="bg-white rounded-xl shadow-card p-6">
+                    <div class="flex justify-between items-center mb-6">
+                        <h3 class="text-lg font-bold text-gray-800">隐患等级分布</h3>
+                        <div class="text-sm text-gray-500">
+                            <i class="fa fa-info-circle mr-1"></i> 按隐患严重程度统计
+                        </div>
+                    </div>
+                    <div class="h-64">
+                        <canvas id="hazard-level-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="bg-white rounded-xl shadow-card p-6 mb-6">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+                    <h3 class="text-lg font-bold text-gray-800">隐患闭环状态趋势</h3>
+                    <div class="flex space-x-2 w-full md:w-auto">
+                        <select id="trend-period" class="px-3 py-1 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200">
+                            <option value="week">近7天</option>
+                            <option value="month">近30天</option>
+                            <option value="quarter">近90天</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="h-64">
+                    <canvas id="closure-trend-chart"></canvas>
+                </div>
+            </div>
+            
+            <!-- 隐患列表 -->
+            <div class="bg-white rounded-xl shadow-card p-6">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+                    <h3 class="text-lg font-bold text-gray-800">隐患闭环状态表</h3>
+                    <div class="flex flex-wrap gap-2 w-full md:w-auto">
+                        <div class="relative flex-grow md:flex-grow-0 md:w-64">
+                            <input type="text" id="dashboard-search" placeholder="搜索隐患编号..." class="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200">
+                            <i class="fa fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+                        </div>
+                        <select id="status-filter" class="px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200">
+                            <option value="all">全部状态</option>
+                            <option value="pending">整改中</option>
+                            <option value="completed">已完成</option>
+                            <option value="overdue">已超期</option>
+                        </select>
+                        <button id="export-excel" class="px-4 py-2 bg-success text-white rounded-md hover:bg-green-700 transition-colors duration-200 flex items-center">
+                            <i class="fa fa-file-excel-o mr-1"></i> 导出Excel
+                        </button>
+                        <button id="print-dashboard" class="px-4 py-2 bg-secondary text-white rounded-md hover:bg-primary transition-colors duration-200 flex items-center">
+                            <i class="fa fa-print mr-1"></i> 打印
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="overflow-x-auto">
+                    <table class="min-w-full data-table">
+                        <thead>
+                            <tr class="bg-gray-50">
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">隐患编号</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">检查日期</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">隐患类型</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">隐患等级</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">整改责任人</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">整改期限</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">状态</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">闭环日期</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dashboard-hazard-list" class="bg-white divide-y divide-gray-200">
+                            <!-- 由JavaScript动态填充 -->
+                            <tr>
+                                <td colspan="8" class="px-6 py-8 text-center text-gray-500">
+                                    <div class="flex flex-col items-center">
+                                        <i class="fa fa-bar-chart text-4xl mb-2 text-gray-300"></i>
+                                        <p>暂无数据可显示，请先录入隐患信息</p>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                
+                <!-- 分页控件 -->
+                <div class="flex justify-between items-center mt-6">
+                    <div class="text-sm text-gray-500">
+                        显示 <span id="dashboard-showing-range">0-0</span> 条，共 <span id="dashboard-total-count">0</span> 条
+                    </div>
+                    <div class="flex space-x-1">
+                        <button id="dashboard-prev-page" class="px-3 py-1 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                            <i class="fa fa-chevron-left text-xs"></i> 上一页
+                        </button>
+                        <button id="dashboard-next-page" class="px-3 py-1 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                            下一页 <i class="fa fa-chevron-right text-xs"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+        
+        <!-- 后台设置页面 -->
+        <section id="page-settings" class="page-content hidden">
+            <div class="bg-white rounded-xl shadow-card p-6 mb-6">
+                <h2 class="text-2xl font-bold text-primary flex items-center mb-6">
+                    <i class="fa fa-cog mr-2 text-secondary"></i>后台设置
+                </h2>
+                
+                <!-- 隐患类型设置 -->
+                <div class="mb-8">
+                    <h3 class="text-lg font-semibold text-gray-800 mb-4 pb-2 border-b border-gray-200">隐患类型配置</h3>
+                    
+                    <div class="flex flex-col md:flex-row gap-4 mb-4">
+                        <div class="flex-grow">
+                            <input type="text" id="new-type-name" placeholder="输入新的隐患类型..." class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-secondary focus:border-secondary transition-colors duration-200">
+                        </div>
+                        <button id="add-type-btn" class="px-4 py-2 bg-primary text-white rounded-md hover:bg-secondary transition-colors duration-200 flex items-center whitespace-nowrap">
+                            <i class="fa fa-plus mr-1"></i> 添加类型
+                        </button>
+                    </div>
+                    
+                    <div id="type-list" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                        <!-- 由JavaScript动态填充 -->
+                    </div>
+                </div>
+                
+                <!-- 数据管理 -->
+                <div class="mb-8">
+                    <h3 class="text-lg font-semibold text-gray-800 mb-4 pb-2 border-b border-gray-200">数据管理</h3>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <h4 class="font-medium text-gray-800 mb-3 flex items-center">
+                                <i class="fa fa-download text-primary mr-2"></i> 导出数据备份
+                            </h4>
+                            <p class="text-sm text-gray-600 mb-4">将所有隐患数据导出为JSON文件进行备份</p>
+                            <button id="export-backup" class="px-4 py-2 bg-secondary text-white rounded-md hover:bg-primary transition-colors duration-200">
+                                导出备份
+                            </button>
+                        </div>
+                        
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <h4 class="font-medium text-gray-800 mb-3 flex items-center">
+                                <i class="fa fa-upload text-primary mr-2"></i> 导入数据备份
+                            </h4>
+                            <p class="text-sm text-gray-600 mb-4">从JSON备份文件恢复隐患数据</p>
+                            <div class="flex">
+                                <input type="file" id="import-backup" accept=".json" class="hidden">
+                                <label for="import-backup" class="px-4 py-2 bg-secondary text-white rounded-md hover:bg-primary transition-colors duration-200 cursor-pointer">
+                                    选择备份文件
+                                </label>
+                            </div>
+                        </div>
+                        
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <h4 class="font-medium text-gray-800 mb-3 flex items-center">
+                                <i class="fa fa-file-excel-o text-success mr-2"></i> 导出Excel
+                            </h4>
+                            <p class="text-sm text-gray-600 mb-4">将所有隐患数据导出为Excel文件</p>
+                            <button id="settings-export-excel" class="px-4 py-2 bg-success text-white rounded-md hover:bg-green-700 transition-colors duration-200">
+                                导出Excel
+                            </button>
+                        </div>
+                        
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <h4 class="font-medium text-gray-800 mb-3 flex items-center">
+                                <i class="fa fa-trash text-danger mr-2"></i> 清除所有数据
+                            </h4>
+                            <p class="text-sm text-gray-600 mb-4">删除系统中的所有隐患数据（此操作不可恢复）</p>
+                            <button id="clear-all-data" class="px-4 py-2 bg-danger text-white rounded-md hover:bg-red-700 transition-colors duration-200">
+                                清除所有数据
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 系统信息 -->
+                <div>
+                    <h3 class="text-lg font-semibold text-gray-800 mb-4 pb-2 border-b border-gray-200">系统信息</h3>
+                    
+                    <div class="bg-gray-50 p-4 rounded-lg">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <p class="text-sm text-gray-500">应用名称</p>
+                                <p class="font-medium">隐患排查治理台账工具</p>
+                            </div>
+                            <div>
+                                <p class="text-sm text-gray-500">版本号</p>
+                                <p class="font-medium">1.0.0</p>
+                            </div>
+                            <div>
+                                <p class="text-sm text-gray-500">技术支持</p>
+                                <p class="font-medium">EHSWEEKLY</p>
+                            </div>
+                            <div>
+                                <p class="text-sm text-gray-500">本地数据存储</p>
+                                <p class="font-medium">浏览器本地存储</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+    
+    <!-- 通知提示 -->
+    <div id="notification" class="fixed bottom-4 right-4 px-6 py-3 rounded-lg shadow-lg transform translate-y-20 opacity-0 transition-all duration-300 flex items-center z-50">
+        <i id="notification-icon" class="mr-2 text-xl"></i>
+        <span id="notification-message"></span>
+    </div>
+    
+    <!-- 打印样式 -->
+    <style media="print">
+        @media print {
+            header, #mobile-menu, #notification, .no-print {
+                display: none !important;
+            }
+            
+            main {
+                margin-top: 0 !important;
+                padding-top: 0 !important;
+            }
+            
+            .page-content {
+                display: block !important;
+                animation: none !important;
+            }
+            
+            body, html {
+                height: auto !important;
+                overflow: visible !important;
+            }
+            
+            .bg-white {
+                box-shadow: none !important;
+                border: none !important;
+            }
+            
+            @page {
+                margin: 1.5cm;
+            }
+        }
+    </style>
+    
+    <script>
+        // 数据存储与管理
+        const DataManager = {
+            // 初始化数据
+            init() {
+                // 检查本地存储中是否已有数据
+                if (!localStorage.getItem('hazardTypes')) {
+                    // 默认隐患类型
+                    const defaultTypes = [
+                        '电气安全',
+                        '机械安全',
+                        '消防安全',
+                        '化学品安全',
+                        '特种设备',
+                        '作业环境',
+                        '个体防护',
+                        '应急管理'
+                    ];
+                    localStorage.setItem('hazardTypes', JSON.stringify(defaultTypes));
+                }
+                
+                if (!localStorage.getItem('hazards')) {
+                    localStorage.setItem('hazards', JSON.stringify([]));
+                }
+                
+                if (!localStorage.getItem('hazardCounter')) {
+                    const year = new Date().getFullYear();
+                    localStorage.setItem('hazardCounter', JSON.stringify({ [year]: 1 }));
+                }
+            },
+            
+            // 获取隐患类型
+            getHazardTypes() {
+                return JSON.parse(localStorage.getItem('hazardTypes') || '[]');
+            },
+            
+            // 添加隐患类型
+            addHazardType(typeName) {
+                const types = this.getHazardTypes();
+                if (!types.includes(typeName.trim())) {
+                    types.push(typeName.trim());
+                    localStorage.setItem('hazardTypes', JSON.stringify(types));
+                    return true;
+                }
+                return false;
+            },
+            
+            // 删除隐患类型
+            deleteHazardType(typeName) {
+                const types = this.getHazardTypes();
+                const newTypes = types.filter(type => type !== typeName);
+                localStorage.setItem('hazardTypes', JSON.stringify(newTypes));
+                return newTypes;
+            },
+            
+            // 获取所有隐患
+            getHazards() {
+                return JSON.parse(localStorage.getItem('hazards') || '[]');
+            },
+            
+            // 获取单个隐患
+            getHazardById(id) {
+                const hazards = this.getHazards();
+                return hazards.find(hazard => hazard.id === id);
+            },
+            
+            // 添加隐患
+            addHazard(hazardData) {
+                const hazards = this.getHazards();
+                const year = new Date().getFullYear();
+                const counters = JSON.parse(localStorage.getItem('hazardCounter') || '{}');
+                
+                // 更新计数器
+                if (!counters[year]) {
+                    counters[year] = 1;
+                }
+                const count = counters[year];
+                counters[year] = count + 1;
+                localStorage.setItem('hazardCounter', JSON.stringify(counters));
+                
+                // 生成隐患编号 YH+年份+四位数字
+                const hazardId = `YH${year}${String(count).padStart(4, '0')}`;
+                
+                // 创建新隐患对象，包含新增的隐患描述字段
+                const newHazard = {
+                    id: Date.now().toString(), // 内部ID
+                    hazardId, // 显示用编号
+                    status: 'pending', // pending: 整改中, completed: 已完成, overdue: 已超期
+                    ...hazardData,
+                    createdAt: new Date().toISOString()
+                };
+                
+                hazards.push(newHazard);
+                localStorage.setItem('hazards', JSON.stringify(hazards));
+                return newHazard;
+            },
+            
+            // 更新隐患（用于闭环）
+            updateHazard(id, closeData) {
+                const hazards = this.getHazards();
+                const index = hazards.findIndex(hazard => hazard.id === id);
+                
+                if (index !== -1) {
+                    // 更新状态为已完成
+                    hazards[index].status = 'completed';
+                    // 添加闭环数据
+                    hazards[index].closeData = closeData;
+                    localStorage.setItem('hazards', JSON.stringify(hazards));
+                    return true;
+                }
+                return false;
+            },
+            
+            // 删除隐患
+            deleteHazard(id) {
+                const hazards = this.getHazards();
+                const newHazards = hazards.filter(hazard => hazard.id !== id);
+                localStorage.setItem('hazards', JSON.stringify(newHazards));
+                return newHazards;
+            },
+            
+            // 导出数据备份
+            exportBackup() {
+                const data = {
+                    hazardTypes: this.getHazardTypes(),
+                    hazards: this.getHazards(),
+                    hazardCounter: JSON.parse(localStorage.getItem('hazardCounter') || '{}'),
+                    exportDate: new Date().toISOString()
+                };
+                
+                return JSON.stringify(data, null, 2);
+            },
+            
+            // 导入数据备份
+            importBackup(backupData) {
+                try {
+                    const data = JSON.parse(backupData);
+                    
+                    if (data.hazardTypes && data.hazards && data.hazardCounter) {
+                        localStorage.setItem('hazardTypes', JSON.stringify(data.hazardTypes));
+                        localStorage.setItem('hazards', JSON.stringify(data.hazards));
+                        localStorage.setItem('hazardCounter', JSON.stringify(data.hazardCounter));
+                        return true;
+                    }
+                    return false;
+                } catch (e) {
+                    console.error('导入备份失败:', e);
+                    return false;
+                }
+            },
+            
+            // 清除所有数据
+            clearAllData() {
+                localStorage.removeItem('hazardTypes');
+                localStorage.removeItem('hazards');
+                localStorage.removeItem('hazardCounter');
+                this.init(); // 重新初始化默认数据
+            }
+        };
+        
+        // 工具类
+        const Utils = {
+            // 格式化日期
+            formatDate(dateString) {
+                if (!dateString) return '';
+                const date = new Date(dateString);
+                return date.toLocaleDateString('zh-CN', {
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit'
+                }).replace(/\//g, '-');
+            },
+            
+            // 计算隐患状态（整改中、已完成、已超期）
+            calculateStatus(hazard) {
+                if (hazard.status === 'completed') {
+                    return 'completed';
+                }
+                
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                
+                const deadline = new Date(hazard.rectificationDeadline);
+                deadline.setHours(0, 0, 0, 0);
+                
+                return today > deadline ? 'overdue' : 'pending';
+            },
+            
+            // 状态文本和样式映射
+            getStatusInfo(status) {
+                const statusMap = {
+                    pending: { text: '整改中', class: 'bg-yellow-100 text-yellow-800', icon: 'fa-clock-o' },
+                    completed: { text: '已完成', class: 'bg-green-100 text-green-800', icon: 'fa-check-circle' },
+                    overdue: { text: '已超期', class: 'bg-red-100 text-red-800', icon: 'fa-exclamation-circle' }
+                };
+                
+                return statusMap[status] || statusMap.pending;
+            },
+            
+            // 图片转Base64
+            async imageToBase64(file) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = (e) => resolve(e.target.result);
+                    reader.onerror = reject;
+                    reader.readAsDataURL(file);
+                });
+            },
+            
+            // 显示通知
+            showNotification(message, type = 'success') {
+                const notification = document.getElementById('notification');
+                const icon = document.getElementById('notification-icon');
+                const messageEl = document.getElementById('notification-message');
+                
+                // 设置消息和图标
+                messageEl.textContent = message;
+                
+                // 设置样式
+                notification.className = 'fixed bottom-4 right-4 px-6 py-3 rounded-lg shadow-lg transform translate-y-0 opacity-100 transition-all duration-300 flex items-center z-50';
+                
+                if (type === 'success') {
+                    notification.classList.add('bg-green-50', 'text-green-800', 'border', 'border-green-200');
+                    icon.className = 'fa fa-check-circle mr-2 text-xl text-green-500';
+                } else if (type === 'error') {
+                    notification.classList.add('bg-red-50', 'text-red-800', 'border', 'border-red-200');
+                    icon.className = 'fa fa-exclamation-circle mr-2 text-xl text-red-500';
+                } else if (type === 'warning') {
+                    notification.classList.add('bg-yellow-50', 'text-yellow-800', 'border', 'border-yellow-200');
+                    icon.className = 'fa fa-exclamation-triangle mr-2 text-xl text-yellow-500';
+                } else {
+                    notification.classList.add('bg-blue-50', 'text-blue-800', 'border', 'border-blue-200');
+                    icon.className = 'fa fa-info-circle mr-2 text-xl text-blue-500';
+                }
+                
+                // 3秒后隐藏
+                setTimeout(() => {
+                    notification.classList.remove('translate-y-0', 'opacity-100');
+                    notification.classList.add('translate-y-20', 'opacity-0');
+                }, 3000);
+            },
+            
+            // 导出到Excel
+            exportToExcel(data, fileName = '隐患排查治理台账') {
+                // 准备导出数据，包含隐患描述
+                const exportData = data.map(hazard => {
+                    const statusInfo = this.getStatusInfo(this.calculateStatus(hazard));
+                    
+                    return {
+                        '隐患编号': hazard.hazardId,
+                        '检查日期': this.formatDate(hazard.checkDate),
+                        '检查人员': hazard.checkPerson,
+                        '隐患类型': hazard.hazardType,
+                        '隐患等级': hazard.hazardLevel,
+                        '隐患描述': hazard.hazardDescription || '',
+                        '可能导致的后果': hazard.potentialConsequence,
+                        '整改措施': hazard.rectificationMeasure,
+                        '整改期限': this.formatDate(hazard.rectificationDeadline),
+                        '整改责任人': hazard.rectificationPerson,
+                        '预计资金投入(元)': hazard.estimatedCost || 0,
+                        '复查责任人': hazard.reviewPerson,
+                        '状态': statusInfo.text,
+                        '复查是否合格': hazard.closeData?.isQualified || '-',
+                        '复查日期': hazard.closeData ? this.formatDate(hazard.closeData.reviewDate) : '-'
+                    };
+                });
+                
+                // 创建工作簿和工作表
+                const worksheet = XLSX.utils.json_to_sheet(exportData);
+                const workbook = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(workbook, worksheet, '隐患台账');
+                
+                // 导出文件
+                XLSX.writeFile(workbook, `${fileName}.xlsx`);
+            },
+            
+            // 打印页面
+            printPage(pageId) {
+                // 隐藏所有页面
+                document.querySelectorAll('.page-content').forEach(page => {
+                    page.classList.add('hidden');
+                });
+                
+                // 显示要打印的页面
+                document.getElementById(pageId).classList.remove('hidden');
+                
+                // 执行打印
+                window.print();
+                
+                // 打印完成后恢复显示当前页面
+                setTimeout(() => {
+                    document.querySelectorAll('.page-content').forEach(page => {
+                        page.classList.add('hidden');
+                    });
+                    document.querySelector('.page-content:not(.hidden)').classList.remove('hidden');
+                }, 100);
+            }
+        };
+        
+        // 页面控制器
+        const PageController = {
+            currentPage: 'page-enter',
+            
+            // 初始化页面
+            init() {
+                this.setupEventListeners();
+                this.renderHazardTypes();
+                this.renderHazardForm();
+                this.renderClosePage();
+                this.renderDashboard();
+                this.renderSettingsPage();
+            },
+            
+            // 设置事件监听器
+            setupEventListeners() {
+                // 导航按钮事件
+                document.querySelectorAll('.nav-btn, .mobile-nav-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        const navId = e.currentTarget.id;
+                        let pageId;
+                        
+                        if (navId.includes('enter')) {
+                            pageId = 'page-enter';
+                        } else if (navId.includes('close')) {
+                            pageId = 'page-close';
+                        } else if (navId.includes('dashboard')) {
+                            pageId = 'page-dashboard';
+                        } else if (navId.includes('settings')) {
+                            pageId = 'page-settings';
+                        }
+                        
+                        if (pageId) {
+                            this.navigateTo(pageId);
+                            // 关闭移动菜单
+                            document.getElementById('mobile-menu').classList.add('hidden');
+                        }
+                    });
+                });
+                
+                // 移动菜单按钮事件
+                document.getElementById('mobile-menu-btn').addEventListener('click', () => {
+                    const mobileMenu = document.getElementById('mobile-menu');
+                    mobileMenu.classList.toggle('hidden');
+                });
+                
+                // 隐患表单提交事件
+                document.getElementById('hazard-form').addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    this.handleHazardFormSubmit();
+                });
+                
+                // 隐患照片上传预览
+                document.getElementById('hazard-photo').addEventListener('change', async (e) => {
+                    const file = e.target.files[0];
+                    if (file) {
+                        const previewContainer = document.getElementById('hazard-photo-preview');
+                        const previewImg = previewContainer.querySelector('img');
+                        
+                        previewImg.src = await Utils.imageToBase64(file);
+                        previewContainer.classList.remove('hidden');
+                    }
+                });
+                
+                // 隐患表单重置事件
+                document.getElementById('hazard-form').addEventListener('reset', () => {
+                    document.getElementById('hazard-photo-preview').classList.add('hidden');
+                    this.renderHazardForm(); // 重新生成隐患编号
+                });
+                
+                // 闭环表单提交事件
+                document.getElementById('close-form').addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    this.handleCloseFormSubmit();
+                });
+                
+                // 关闭闭环表单
+                document.getElementById('close-form-close').addEventListener('click', () => {
+                    this.closeCloseForm();
+                });
+                
+                document.getElementById('close-form-cancel').addEventListener('click', () => {
+                    this.closeCloseForm();
+                });
+                
+                // 整改后照片上传预览
+                document.getElementById('close-rectified-photo').addEventListener('change', async (e) => {
+                    const file = e.target.files[0];
+                    if (file) {
+                        const previewContainer = document.getElementById('close-rectified-photo-preview');
+                        const previewImg = previewContainer.querySelector('img');
+                        const existingPhoto = document.getElementById('close-existing-photo');
+                        
+                        previewImg.src = await Utils.imageToBase64(file);
+                        previewContainer.classList.remove('hidden');
+                        existingPhoto.classList.add('hidden');
+                    }
+                });
+                
+                // 移除现有照片
+                document.getElementById('remove-existing-photo').addEventListener('click', () => {
+                    const previewContainer = document.getElementById('close-rectified-photo-preview');
+                    const existingPhoto = document.getElementById('close-existing-photo');
+                    const fileInput = document.getElementById('close-rectified-photo');
+                    
+                    previewContainer.classList.add('hidden');
+                    existingPhoto.classList.add('hidden');
+                    fileInput.value = '';
+                });
+                
+                // 复查是否合格选项变化
+                document.querySelectorAll('input[name="isQualified"]').forEach(radio => {
+                    radio.addEventListener('change', (e) => {
+                        const reasonInput = document.getElementById('close-unqualified-reason');
+                        if (e.target.value === '是') {
+                            reasonInput.value = '/';
+                            reasonInput.disabled = true;
+                        } else {
+                            reasonInput.disabled = false;
+                            if (reasonInput.value === '/') {
+                                reasonInput.value = '';
+                            }
+                        }
+                    });
+                });
+                
+                // 搜索功能
+                document.getElementById('close-search').addEventListener('input', (e) => {
+                    this.filterCloseList(e.target.value);
+                });
+                
+                document.getElementById('dashboard-search').addEventListener('input', (e) => {
+                    this.filterDashboardList(e.target.value);
+                });
+                
+                // 状态筛选
+                document.getElementById('status-filter').addEventListener('change', (e) => {
+                    this.filterDashboardList(document.getElementById('dashboard-search').value, e.target.value);
+                });
+                
+                // 趋势周期筛选
+                document.getElementById('trend-period').addEventListener('change', () => {
+                    this.updateTrendChart();
+                });
+                
+                // 添加隐患类型
+                document.getElementById('add-type-btn').addEventListener('click', () => {
+                    const typeName = document.getElementById('new-type-name').value.trim();
+                    if (typeName) {
+                        if (DataManager.addHazardType(typeName)) {
+                            this.renderHazardTypes();
+                            document.getElementById('new-type-name').value = '';
+                            Utils.showNotification('隐患类型添加成功');
+                        } else {
+                            Utils.showNotification('该隐患类型已存在', 'warning');
+                        }
+                    } else {
+                        Utils.showNotification('请输入隐患类型名称', 'warning');
+                    }
+                });
+                
+                // 导出备份
+                document.getElementById('export-backup').addEventListener('click', () => {
+                    const backupData = DataManager.exportBackup();
+                    const blob = new Blob([backupData], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `隐患排查数据备份_${new Date().toLocaleDateString().replace(/\//g, '-')}.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                    Utils.showNotification('数据备份导出成功');
+                });
+                
+                // 导入备份
+                document.getElementById('import-backup').addEventListener('change', async (e) => {
+                    const file = e.target.files[0];
+                    if (file) {
+                        if (confirm('确定要导入数据吗？这将覆盖现有数据！')) {
+                            const reader = new FileReader();
+                            reader.onload = (event) => {
+                                if (DataManager.importBackup(event.target.result)) {
+                                    Utils.showNotification('数据导入成功');
+                                    // 重新渲染所有页面
+                                    this.renderHazardTypes();
+                                    this.renderHazardForm();
+                                    this.renderClosePage();
+                                    this.renderDashboard();
+                                    this.renderSettingsPage();
+                                } else {
+                                    Utils.showNotification('数据导入失败，文件格式不正确', 'error');
+                                }
+                            };
+                            reader.readAsText(file);
+                        }
+                    }
+                    // 重置文件输入，允许重复选择同一文件
+                    e.target.value = '';
+                });
+                
+                // 清除所有数据
+                document.getElementById('clear-all-data').addEventListener('click', () => {
+                    if (confirm('确定要清除所有数据吗？此操作不可恢复！')) {
+                        DataManager.clearAllData();
+                        Utils.showNotification('所有数据已清除');
+                        // 重新渲染所有页面
+                        this.renderHazardTypes();
+                        this.renderHazardForm();
+                        this.renderClosePage();
+                        this.renderDashboard();
+                        this.renderSettingsPage();
+                    }
+                });
+                
+                // 导出Excel
+                document.getElementById('export-excel').addEventListener('click', () => {
+                    const hazards = DataManager.getHazards();
+                    if (hazards.length > 0) {
+                        Utils.exportToExcel(hazards);
+                        Utils.showNotification('Excel导出成功');
+                    } else {
+                        Utils.showNotification('没有数据可导出', 'warning');
+                    }
+                });
+                
+                document.getElementById('settings-export-excel').addEventListener('click', () => {
+                    const hazards = DataManager.getHazards();
+                    if (hazards.length > 0) {
+                        Utils.exportToExcel(hazards);
+                        Utils.showNotification('Excel导出成功');
+                    } else {
+                        Utils.showNotification('没有数据可导出', 'warning');
+                    }
+                });
+                
+                // 打印功能
+                document.getElementById('print-enter').addEventListener('click', () => {
+                    Utils.printPage('page-enter');
+                });
+                
+                document.getElementById('print-close').addEventListener('click', () => {
+                    Utils.printPage('page-close');
+                });
+                
+                document.getElementById('print-dashboard').addEventListener('click', () => {
+                    Utils.printPage('page-dashboard');
+                });
+                
+                // 分页控制
+                document.getElementById('close-prev-page').addEventListener('click', () => {
+                    this.changeClosePage(-1);
+                });
+                
+                document.getElementById('close-next-page').addEventListener('click', () => {
+                    this.changeClosePage(1);
+                });
+                
+                document.getElementById('dashboard-prev-page').addEventListener('click', () => {
+                    this.changeDashboardPage(-1);
+                });
+                
+                document.getElementById('dashboard-next-page').addEventListener('click', () => {
+                    this.changeDashboardPage(1);
+                });
+            },
+            
+            // 导航到指定页面
+            navigateTo(pageId) {
+                if (this.currentPage === pageId) return;
+                
+                // 隐藏当前页面
+                document.getElementById(this.currentPage).classList.add('hidden');
+                
+                // 显示目标页面
+                document.getElementById(pageId).classList.remove('hidden');
+                this.currentPage = pageId;
+                
+                // 更新导航按钮状态
+                document.querySelectorAll('.nav-btn, .mobile-nav-btn').forEach(btn => {
+                    btn.classList.remove('active', 'bg-secondary');
+                });
+                
+                // 为当前页面的导航按钮添加激活状态
+                if (pageId === 'page-enter') {
+                    document.getElementById('nav-enter').classList.add('active', 'bg-secondary');
+                    document.getElementById('mobile-nav-enter').classList.add('active', 'bg-secondary');
+                } else if (pageId === 'page-close') {
+                    document.getElementById('nav-close').classList.add('active', 'bg-secondary');
+                    document.getElementById('mobile-nav-close').classList.add('active', 'bg-secondary');
+                } else if (pageId === 'page-dashboard') {
+                    document.getElementById('nav-dashboard').classList.add('active', 'bg-secondary');
+                    document.getElementById('mobile-nav-dashboard').classList.add('active', 'bg-secondary');
+                } else if (pageId === 'page-settings') {
+                    document.getElementById('nav-settings').classList.add('active', 'bg-secondary');
+                    document.getElementById('mobile-nav-settings').classList.add('active', 'bg-secondary');
+                }
+                
+                // 如果导航到数据看板，更新图表
+                if (pageId === 'page-dashboard') {
+                    this.updateAllCharts();
+                }
+            },
+            
+            // 渲染隐患类型选择器和设置页面的类型列表
+            renderHazardTypes() {
+                const types = DataManager.getHazardTypes();
+                const typeSelect = document.getElementById('hazard-type');
+                const typeListContainer = document.getElementById('type-list');
+                
+                // 清空现有选项
+                typeSelect.innerHTML = '<option value="">请选择隐患类型</option>';
+                typeListContainer.innerHTML = '';
+                
+                // 添加类型选项
+                types.forEach(type => {
+                    // 添加到选择器
+                    const option = document.createElement('option');
+                    option.value = type;
+                    option.textContent = type;
+                    typeSelect.appendChild(option);
+                    
+                    // 添加到设置页面的类型列表
+                    const typeItem = document.createElement('div');
+                    typeItem.className = 'bg-gray-50 p-3 rounded-md flex justify-between items-center';
+                    typeItem.innerHTML = `
+                        <span>${type}</span>
+                        <button class="delete-type-btn text-gray-500 hover:text-danger transition-colors" data-type="${type}">
+                            <i class="fa fa-trash-o"></i>
+                        </button>
+                    `;
+                    typeListContainer.appendChild(typeItem);
+                });
+                
+                // 添加删除类型事件监听
+                document.querySelectorAll('.delete-type-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        const type = e.currentTarget.getAttribute('data-type');
+                        DataManager.deleteHazardType(type);
+                        this.renderHazardTypes();
+                        Utils.showNotification(`隐患类型"${type}"已删除`);
+                    });
+                });
+            },
+            
+            // 渲染隐患表单（主要生成隐患编号）
+            renderHazardForm() {
+                const year = new Date().getFullYear();
+                const counters = JSON.parse(localStorage.getItem('hazardCounter') || '{}');
+                const count = counters[year] || 1;
+                
+                // 生成隐患编号 YH+年份+四位数字
+                const hazardId = `YH${year}${String(count).padStart(4, '0')}`;
+                document.getElementById('hazard-id').value = hazardId;
+                
+                // 设置默认日期为今天
+                const today = new Date().toISOString().split('T')[0];
+                document.getElementById('check-date').value = today;
+            },
+            
+            // 处理隐患表单提交，包含隐患描述字段
+            async handleHazardFormSubmit() {
+                // 获取表单数据，包含新增的隐患描述
+                const formData = {
+                    checkDate: document.getElementById('check-date').value,
+                    checkPerson: document.getElementById('check-person').value,
+                    hazardType: document.getElementById('hazard-type').value,
+                    hazardLevel: document.getElementById('hazard-level').value,
+                    hazardDescription: document.getElementById('hazard-description').value,
+                    potentialConsequence: document.getElementById('potential-consequence').value,
+                    rectificationMeasure: document.getElementById('rectification-measure').value,
+                    rectificationDeadline: document.getElementById('rectification-deadline').value,
+                    rectificationPerson: document.getElementById('rectification-person').value,
+                    estimatedCost: document.getElementById('estimated-cost').value,
+                    reviewPerson: document.getElementById('review-person').value
+                };
+                
+                // 处理照片
+                const photoInput = document.getElementById('hazard-photo');
+                if (photoInput.files.length > 0) {
+                    formData.hazardPhoto = await Utils.imageToBase64(photoInput.files[0]);
+                }
+                
+                // 保存隐患数据
+                const newHazard = DataManager.addHazard(formData);
+                
+                if (newHazard) {
+                    Utils.showNotification('隐患信息保存成功');
+                    // 重置表单
+                    document.getElementById('hazard-form').reset();
+                    document.getElementById('hazard-photo-preview').classList.add('hidden');
+                    // 重新生成隐患编号
+                    this.renderHazardForm();
+                    // 更新其他页面
+                    this.renderClosePage();
+                    this.renderDashboard();
+                } else {
+                    Utils.showNotification('保存失败，请重试', 'error');
+                }
+            },
+            
+            // 渲染隐患闭环页面
+            renderClosePage() {
+                const hazards = DataManager.getHazards();
+                const hazardListContainer = document.getElementById('close-hazard-list');
+                
+                // 按检查日期降序排序
+                const sortedHazards = [...hazards].sort((a, b) => 
+                    new Date(b.checkDate) - new Date(a.checkDate)
+                );
+                
+                // 保存到实例变量用于分页
+                this.closeHazards = sortedHazards;
+                this.closeCurrentPage = 1;
+                this.closePageSize = 10;
+                
+                // 渲染列表
+                this.renderCloseList();
+            },
+            
+            // 渲染隐患闭环列表
+            renderCloseList(filteredHazards = null) {
+                const hazardListContainer = document.getElementById('close-hazard-list');
+                const hazards = filteredHazards || this.getClosePageData();
+                
+                // 更新总数显示
+                document.getElementById('close-total-count').textContent = this.closeHazards.length;
+                
+                // 计算显示范围
+                const start = (this.closeCurrentPage - 1) * this.closePageSize + 1;
+                const end = Math.min(this.closeCurrentPage * this.closePageSize, this.closeHazards.length);
+                document.getElementById('close-showing-range').textContent = this.closeHazards.length > 0 ? `${start}-${end}` : '0-0';
+                
+                // 更新分页按钮状态
+                document.getElementById('close-prev-page').disabled = this.closeCurrentPage <= 1;
+                document.getElementById('close-next-page').disabled = 
+                    this.closeCurrentPage >= Math.ceil(this.closeHazards.length / this.closePageSize);
+                
+                if (hazards.length === 0) {
+                    hazardListContainer.innerHTML = `
+                        <tr>
+                            <td colspan="8" class="px-6 py-8 text-center text-gray-500">
+                                <div class="flex flex-col items-center">
+                                    <i class="fa fa-folder-open-o text-4xl mb-2 text-gray-300"></i>
+                                    <p>暂无符合条件的隐患数据</p>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                    return;
+                }
+                
+                // 生成列表内容
+                hazardListContainer.innerHTML = '';
+                hazards.forEach(hazard => {
+                    const status = Utils.calculateStatus(hazard);
+                    const statusInfo = Utils.getStatusInfo(status);
+                    
+                    const row = document.createElement('tr');
+                    row.className = 'hover:bg-gray-50 transition-colors';
+                    row.innerHTML = `
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="text-sm font-medium text-gray-900">${hazard.hazardId}</div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="text-sm text-gray-500">${Utils.formatDate(hazard.checkDate)}</div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="text-sm text-gray-500">${hazard.hazardType}</div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="text-sm text-gray-500">${hazard.hazardLevel}</div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="text-sm text-gray-500">${hazard.rectificationPerson}</div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="text-sm text-gray-500">${Utils.formatDate(hazard.rectificationDeadline)}</div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${statusInfo.class}">
+                                <i class="fa ${statusInfo.icon} mr-1"></i>${statusInfo.text}
+                            </span>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                            ${status === 'completed' ? `
+                                <span class="text-gray-500 cursor-not-allowed">已闭环</span>
+                            ` : `
+                                <button class="text-primary hover:text-secondary mr-3 close-hazard-btn" data-id="${hazard.id}">
+                                    我要闭环
+                                </button>
+                                <button class="text-danger hover:text-red-700 delete-hazard-btn" data-id="${hazard.id}">
+                                    删除
+                                </button>
+                            `}
+                        </td>
+                    `;
+                    hazardListContainer.appendChild(row);
+                });
+                
+                // 添加闭环按钮事件
+                document.querySelectorAll('.close-hazard-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        const hazardId = e.currentTarget.getAttribute('data-id');
+                        this.openCloseForm(hazardId);
+                    });
+                });
+                
+                // 添加删除按钮事件
+                document.querySelectorAll('.delete-hazard-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        const hazardId = e.currentTarget.getAttribute('data-id');
+                        const hazard = DataManager.getHazardById(hazardId);
+                        
+                        if (confirm(`确定要删除隐患"${hazard.hazardId}"吗？`)) {
+                            DataManager.deleteHazard(hazardId);
+                            this.renderClosePage();
+                            this.renderDashboard();
+                            Utils.showNotification('隐患已删除');
+                        }
+                    });
+                });
+            },
+            
+            // 获取当前页的闭环列表数据
+            getClosePageData() {
+                const startIndex = (this.closeCurrentPage - 1) * this.closePageSize;
+                return this.closeHazards.slice(startIndex, startIndex + this.closePageSize);
+            },
+            
+            // 切换闭环列表页码
+            changeClosePage(direction) {
+                const newPage = this.closeCurrentPage + direction;
+                const totalPages = Math.ceil(this.closeHazards.length / this.closePageSize);
+                
+                if (newPage >= 1 && newPage <= totalPages) {
+                    this.closeCurrentPage = newPage;
+                    this.renderCloseList();
+                    
+                    // 滚动到列表顶部
+                    document.getElementById('close-hazard-list').scrollIntoView({ behavior: 'smooth' });
+                }
+            },
+            
+            // 筛选闭环列表
+            filterCloseList(keyword) {
+                this.closeCurrentPage = 1; // 重置到第一页
+                
+                if (!keyword.trim()) {
+                    this.renderCloseList();
+                    return;
+                }
+                
+                const filtered = this.closeHazards.filter(hazard => 
+                    hazard.hazardId.toLowerCase().includes(keyword.toLowerCase()) ||
+                    hazard.hazardType.toLowerCase().includes(keyword.toLowerCase()) ||
+                    hazard.rectificationPerson.toLowerCase().includes(keyword.toLowerCase()) ||
+                    // 新增：支持按隐患描述搜索
+                    (hazard.hazardDescription && hazard.hazardDescription.toLowerCase().includes(keyword.toLowerCase()))
+                );
+                
+                this.renderCloseList(filtered);
+            },
+            
+            // 打开闭环表单，显示隐患描述
+            openCloseForm(hazardId) {
+                const hazard = DataManager.getHazardById(hazardId);
+                if (!hazard) return;
+                
+                // 填充表单数据，包含隐患描述
+                document.getElementById('close-form-id').value = hazard.id;
+                document.getElementById('close-form-hazard-id').textContent = hazard.hazardId;
+                document.getElementById('close-form-check-date').textContent = Utils.formatDate(hazard.checkDate);
+                document.getElementById('close-form-check-person').textContent = hazard.checkPerson;
+                document.getElementById('close-form-hazard-type').textContent = hazard.hazardType;
+                document.getElementById('close-form-hazard-level').textContent = hazard.hazardLevel;
+                document.getElementById('close-form-rectification-person').textContent = hazard.rectificationPerson;
+                document.getElementById('close-form-rectification-deadline').textContent = Utils.formatDate(hazard.rectificationDeadline);
+                document.getElementById('close-form-hazard-description').textContent = hazard.hazardDescription || '无描述';
+                document.getElementById('close-form-potential-consequence').textContent = hazard.potentialConsequence;
+                document.getElementById('close-form-rectification-measure').textContent = hazard.rectificationMeasure;
+                
+                // 隐患照片
+                const photoContainer = document.getElementById('close-form-hazard-photo');
+                if (hazard.hazardPhoto) {
+                    photoContainer.innerHTML = `<img src="${hazard.hazardPhoto}" alt="隐患照片" class="max-w-full h-40 object-contain rounded-md border border-gray-200">`;
+                } else {
+                    photoContainer.innerHTML = '<p class="text-gray-500 italic">无照片</p>';
+                }
+                
+                // 重置表单
+                document.getElementById('close-form').reset();
+                document.getElementById('close-rectified-photo-preview').classList.add('hidden');
+                document.getElementById('close-existing-photo').classList.add('hidden');
+                document.getElementById('close-unqualified-reason').disabled = false;
+                
+                // 设置默认复查日期为今天
+                const today = new Date().toISOString().split('T')[0];
+                document.getElementById('close-review-date').value = today;
+                
+                // 显示模态框
+                document.getElementById('close-form-modal').classList.remove('hidden');
+                document.getElementById('close-form-modal').classList.add('flex');
+            },
+            
+            // 关闭闭环表单
+            closeCloseForm() {
+                document.getElementById('close-form-modal').classList.add('hidden');
+                document.getElementById('close-form-modal').classList.remove('flex');
+            },
+            
+            // 处理闭环表单提交
+            async handleCloseFormSubmit() {
+                const hazardId = document.getElementById('close-form-id').value;
+                const isQualified = document.querySelector('input[name="isQualified"]:checked')?.value;
+                const reviewDate = document.getElementById('close-review-date').value;
+                
+                if (!hazardId || !isQualified || !reviewDate) {
+                    Utils.showNotification('请填写完整的闭环信息', 'warning');
+                    return;
+                }
+                
+                // 处理不合格原因
+                let unqualifiedReason = document.getElementById('close-unqualified-reason').value;
+                if (isQualified === '是') {
+                    unqualifiedReason = '/';
+                }
+                
+                // 处理整改后照片
+                let rectifiedPhoto = null;
+                const photoInput = document.getElementById('close-rectified-photo');
+                
+                if (photoInput.files.length > 0) {
+                    rectifiedPhoto = await Utils.imageToBase64(photoInput.files[0]);
+                }
+                
+                // 准备闭环数据
+                const closeData = {
+                    isQualified,
+                    unqualifiedReason,
+                    reviewDate,
+                    rectifiedPhoto
+                };
+                
+                // 更新隐患数据
+                if (DataManager.updateHazard(hazardId, closeData)) {
+                    Utils.showNotification('隐患已成功闭环');
+                    this.closeCloseForm();
+                    // 更新页面
+                    this.renderClosePage();
+                    this.renderDashboard();
+                } else {
+                    Utils.showNotification('闭环失败，请重试', 'error');
+                }
+            },
+            
+            // 渲染数据看板页面
+            renderDashboard() {
+                const hazards = DataManager.getHazards();
+                
+                // 按检查日期降序排序
+                const sortedHazards = [...hazards].sort((a, b) => 
+                    new Date(b.checkDate) - new Date(a.checkDate)
+                );
+                
+                // 保存到实例变量用于分页和筛选
+                this.dashboardHazards = sortedHazards;
+                this.dashboardCurrentPage = 1;
+                this.dashboardPageSize = 10;
+                this.currentStatusFilter = 'all';
+                
+                // 渲染统计数据
+                this.renderDashboardStats();
+                
+                // 渲染列表
+                this.renderDashboardList();
+                
+                // 更新图表
+                this.updateAllCharts();
+            },
+            
+            // 渲染数据看板统计数据
+            renderDashboardStats() {
+                const hazards = DataManager.getHazards();
+                const total = hazards.length;
+                
+                // 计算各种状态的数量
+                let completed = 0;
+                let overdue = 0;
+                
+                hazards.forEach(hazard => {
+                    const status = Utils.calculateStatus(hazard);
+                    if (status === 'completed') completed++;
+                    if (status === 'overdue') overdue++;
+                });
+                
+                // 计算完成率
+                const closureRate = total > 0 ? Math.round((completed / total) * 100) : 0;
+                
+                // 更新统计显示
+                document.getElementById('total-hazards').textContent = total;
+                document.getElementById('closed-hazards').textContent = completed;
+                document.getElementById('overdue-hazards').textContent = overdue;
+                document.getElementById('closure-rate').textContent = closureRate;
+                
+                // 模拟百分比变化（实际应用中可以根据历史数据计算）
+                document.getElementById('total-hazards-change').textContent = total > 0 ? '10' : '0';
+                document.getElementById('overdue-hazards-change').textContent = overdue > 0 ? '5' : '0';
+            },
+            
+            // 渲染数据看板列表
+            renderDashboardList(filteredHazards = null) {
+                const hazardListContainer = document.getElementById('dashboard-hazard-list');
+                const hazards = filteredHazards || this.getDashboardPageData();
+                
+                // 更新总数显示
+                document.getElementById('dashboard-total-count').textContent = this.getFilteredDashboardTotal();
+                
+                // 计算显示范围
+                const start = (this.dashboardCurrentPage - 1) * this.dashboardPageSize + 1;
+                const end = Math.min(this.dashboardCurrentPage * this.dashboardPageSize, this.getFilteredDashboardTotal());
+                document.getElementById('dashboard-showing-range').textContent = this.getFilteredDashboardTotal() > 0 ? `${start}-${end}` : '0-0';
+                
+                // 更新分页按钮状态
+                document.getElementById('dashboard-prev-page').disabled = this.dashboardCurrentPage <= 1;
+                document.getElementById('dashboard-next-page').disabled = 
+                    this.dashboardCurrentPage >= Math.ceil(this.getFilteredDashboardTotal() / this.dashboardPageSize);
+                
+                if (hazards.length === 0) {
+                    hazardListContainer.innerHTML = `
+                        <tr>
+                            <td colspan="8" class="px-6 py-8 text-center text-gray-500">
+                                <div class="flex flex-col items-center">
+                                    <i class="fa fa-bar-chart text-4xl mb-2 text-gray-300"></i>
+                                    <p>暂无符合条件的数据</p>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                    return;
+                }
+                
+                // 生成列表内容
+                hazardListContainer.innerHTML = '';
+                hazards.forEach(hazard => {
+                    const status = Utils.calculateStatus(hazard);
+                    const statusInfo = Utils.getStatusInfo(status);
+                    
+                    const row = document.createElement('tr');
+                    row.className = 'hover:bg-gray-50 transition-colors';
+                    row.innerHTML = `
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="text-sm font-medium text-gray-900">${hazard.hazardId}</div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="text-sm text-gray-500">${Utils.formatDate(hazard.checkDate)}</div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="text-sm text-gray-500">${hazard.hazardType}</div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="text-sm text-gray-500">${hazard.hazardLevel}</div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="text-sm text-gray-500">${hazard.rectificationPerson}</div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="text-sm text-gray-500">${Utils.formatDate(hazard.rectificationDeadline)}</div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${statusInfo.class}">
+                                <i class="fa ${statusInfo.icon} mr-1"></i>${statusInfo.text}
+                            </span>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="text-sm text-gray-500">
+                                ${hazard.closeData ? Utils.formatDate(hazard.closeData.reviewDate) : '-'}
+                            </div>
+                        </td>
+                    `;
+                    hazardListContainer.appendChild(row);
+                });
+            },
+            
+            // 获取筛选后的总数量
+            getFilteredDashboardTotal() {
+                if (this.currentStatusFilter === 'all') {
+                    return this.dashboardHazards.length;
+                }
+                
+                return this.dashboardHazards.filter(hazard => 
+                    Utils.calculateStatus(hazard) === this.currentStatusFilter
+                ).length;
+            },
+            
+            // 获取当前页的看板列表数据
+            getDashboardPageData() {
+                let filtered = this.dashboardHazards;
+                
+                // 应用状态筛选
+                if (this.currentStatusFilter !== 'all') {
+                    filtered = filtered.filter(hazard => 
+                        Utils.calculateStatus(hazard) === this.currentStatusFilter
+                    );
+                }
+                
+                const startIndex = (this.dashboardCurrentPage - 1) * this.dashboardPageSize;
+                return filtered.slice(startIndex, startIndex + this.dashboardPageSize);
+            },
+            
+            // 切换看板列表页码
+            changeDashboardPage(direction) {
+                const newPage = this.dashboardCurrentPage + direction;
+                const totalPages = Math.ceil(this.getFilteredDashboardTotal() / this.dashboardPageSize);
+                
+                if (newPage >= 1 && newPage <= totalPages) {
+                    this.dashboardCurrentPage = newPage;
+                    this.renderDashboardList();
+                    
+                    // 滚动到列表顶部
+                    document.getElementById('dashboard-hazard-list').scrollIntoView({ behavior: 'smooth' });
+                }
+            },
+            
+            // 筛选看板列表，支持按隐患描述搜索
+            filterDashboardList(keyword, status = null) {
+                this.dashboardCurrentPage = 1; // 重置到第一页
+                
+                // 更新状态筛选器
+                if (status !== null) {
+                    this.currentStatusFilter = status;
+                }
+                
+                let filtered = this.dashboardHazards;
+                
+                // 应用状态筛选
+                if (this.currentStatusFilter !== 'all') {
+                    filtered = filtered.filter(hazard => 
+                        Utils.calculateStatus(hazard) === this.currentStatusFilter
+                    );
+                }
+                
+                // 应用关键词筛选，包含隐患描述
+                if (keyword.trim()) {
+                    filtered = filtered.filter(hazard => 
+                        hazard.hazardId.toLowerCase().includes(keyword.toLowerCase()) ||
+                        hazard.hazardType.toLowerCase().includes(keyword.toLowerCase()) ||
+                        hazard.rectificationPerson.toLowerCase().includes(keyword.toLowerCase()) ||
+                        (hazard.hazardDescription && hazard.hazardDescription.toLowerCase().includes(keyword.toLowerCase()))
+                    );
+                }
+                
+                this.renderDashboardList(filtered);
+            },
+            
+            // 渲染设置页面
+            renderSettingsPage() {
+                // 隐患类型会在renderHazardTypes中渲染
+            },
+            
+            // 更新所有图表
+            updateAllCharts() {
+                this.updateTypeChart();
+                this.updateLevelChart();
+                this.updateTrendChart();
+            },
+            
+            // 更新隐患类型分布图表
+            updateTypeChart() {
+                const hazards = DataManager.getHazards();
+                const ctx = document.getElementById('hazard-type-chart').getContext('2d');
+                
+                // 统计各类型数量
+                const typeCounts = {};
+                hazards.forEach(hazard => {
+                    const type = hazard.hazardType || '未分类';
+                    typeCounts[type] = (typeCounts[type] || 0) + 1;
+                });
+                
+                // 准备图表数据
+                const labels = Object.keys(typeCounts);
+                const data = Object.values(typeCounts);
+                
+                // 生成颜色
+                const backgroundColors = labels.map((_, i) => {
+                    const hue = (i * 360 / labels.length) % 360;
+                    return `hsla(${hue}, 70%, 60%, 0.7)`;
+                });
+                
+                // 销毁现有图表（如果存在）
+                if (this.typeChart) {
+                    this.typeChart.destroy();
+                }
+                
+                // 创建新图表
+                this.typeChart = new Chart(ctx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            data: data,
+                            backgroundColor: backgroundColors,
+                            borderWidth: 1
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'right',
+                                labels: {
+                                    boxWidth: 12,
+                                    padding: 15
+                                }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        const label = context.label || '';
+                                        const value = context.raw || 0;
+                                        const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                        const percentage = total > 0 ? Math.round((value / total) * 100) : 0;
+                                        return `${label}: ${value} (${percentage}%)`;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            },
+            
+            // 更新隐患等级分布图表
+            updateLevelChart() {
+                const hazards = DataManager.getHazards();
+                const ctx = document.getElementById('hazard-level-chart').getContext('2d');
+                
+                // 定义等级顺序
+                const levelOrder = ['一般', '较大', '重大', '特别重大', '未分级'];
+                
+                // 统计各等级数量
+                const levelCounts = {
+                    '一般': 0,
+                    '较大': 0,
+                    '重大': 0,
+                    '特别重大': 0,
+                    '未分级': 0
+                };
+                
+                hazards.forEach(hazard => {
+                    const level = hazard.hazardLevel || '未分级';
+                    if (levelCounts.hasOwnProperty(level)) {
+                        levelCounts[level]++;
+                    } else {
+                        levelCounts['未分级']++;
+                    }
+                });
+                
+                // 准备图表数据
+                const labels = levelOrder;
+                const data = labels.map(level => levelCounts[level]);
+                
+                // 定义颜色
+                const backgroundColors = [
+                    'rgba(75, 192, 192, 0.7)',  // 一般 - 绿色
+                    'rgba(255, 206, 86, 0.7)',  // 较大 - 黄色
+                    'rgba(255, 159, 64, 0.7)',  // 重大 - 橙色
+                    'rgba(255, 99, 132, 0.7)',  // 特别重大 - 红色
+                    'rgba(153, 102, 255, 0.7)'  // 未分级 - 紫色
+                ];
+                
+                // 销毁现有图表（如果存在）
+                if (this.levelChart) {
+                    this.levelChart.destroy();
+                }
+                
+                // 创建新图表
+                this.levelChart = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: '隐患数量',
+                            data: data,
+                            backgroundColor: backgroundColors,
+                            borderColor: backgroundColors.map(color => color.replace('0.7', '1')),
+                            borderWidth: 1
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                ticks: {
+                                    precision: 0
+                                }
+                            }
+                        },
+                        plugins: {
+                            legend: {
+                                display: false
+                            }
+                        }
+                    }
+                });
+            },
+            
+            // 更新隐患闭环趋势图表
+            updateTrendChart() {
+                const hazards = DataManager.getHazards();
+                const ctx = document.getElementById('closure-trend-chart').getContext('2d');
+                const period = document.getElementById('trend-period').value;
+                
+                // 确定时间范围
+                let days = 7; // 默认近7天
+                if (period === 'month') days = 30;
+                if (period === 'quarter') days = 90;
+                
+                // 生成日期列表
+                const dates = [];
+                const dateLabels = [];
+                const today = new Date();
+                
+                for (let i = days - 1; i >= 0; i--) {
+                    const date = new Date();
+                    date.setDate(today.getDate() - i);
+                    const dateStr = date.toISOString().split('T')[0]; // YYYY-MM-DD
+                    const label = date.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
+                    
+                    dates.push(dateStr);
+                    dateLabels.push(label);
+                }
+                
+                // 统计每天新增隐患数
+                const newHazardsData = new Array(days).fill(0);
+                // 统计每天闭环隐患数
+                const closedHazardsData = new Array(days).fill(0);
+                
+                hazards.forEach(hazard => {
+                    // 新增隐患统计
+                    const checkDate = hazard.checkDate;
+                    const dateIndex = dates.indexOf(checkDate);
+                    if (dateIndex !== -1) {
+                        newHazardsData[dateIndex]++;
+                    }
+                    
+                    // 闭环隐患统计
+                    if (hazard.closeData && hazard.closeData.reviewDate) {
+                        const closeDate = hazard.closeData.reviewDate;
+                        const closeIndex = dates.indexOf(closeDate);
+                        if (closeIndex !== -1) {
+                            closedHazardsData[closeIndex]++;
+                        }
+                    }
+                });
+                
+                // 销毁现有图表（如果存在）
+                if (this.trendChart) {
+                    this.trendChart.destroy();
+                }
+                
+                // 创建新图表
+                this.trendChart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: dateLabels,
+                        datasets: [
+                            {
+                                label: '新增隐患',
+                                data: newHazardsData,
+                                borderColor: 'rgba(54, 162, 235, 1)',
+                                backgroundColor: 'rgba(54, 162, 235, 0.1)',
+                                borderWidth: 2,
+                                tension: 0.3,
+                                fill: true
+                            },
+                            {
+                                label: '已闭环隐患',
+                                data: closedHazardsData,
+                                borderColor: 'rgba(75, 192, 192, 1)',
+                                backgroundColor: 'rgba(75, 192, 192, 0.1)',
+                                borderWidth: 2,
+                                tension: 0.3,
+                                fill: true
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                ticks: {
+                                    precision: 0
+                                }
+                            }
+                        },
+                        plugins: {
+                            legend: {
+                                position: 'top'
+                            }
+                        }
+                    }
+                });
+            }
+        };
+        
+        // 初始化应用
+        document.addEventListener('DOMContentLoaded', () => {
+            DataManager.init();
+            PageController.init();
+        });
+    </script>
+</body>
+</html>
